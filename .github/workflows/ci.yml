@@ -1,0 +1,92 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  python-tests:
+    name: Python tests (${{ matrix.service }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        service:
+          - upload-orchestration
+          - processing
+          - reports
+          - api-gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+
+      - name: Install system deps (libmagic + poppler)
+        run: sudo apt-get update && sudo apt-get install -y libmagic1 poppler-utils
+
+      - name: Install shared package
+        run: pip install ./shared
+
+      - name: Install service (with dev extras)
+        working-directory: services/${{ matrix.service }}
+        run: pip install -e .[dev]
+
+      - name: Lint (ruff)
+        working-directory: services/${{ matrix.service }}
+        run: ruff check app tests || true   # nao quebra build, apenas reporta
+
+      - name: Run pytest
+        working-directory: services/${{ matrix.service }}
+        run: python -m pytest -q
+
+  frontend-tests:
+    name: Frontend tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install
+        working-directory: frontend
+        run: npm install --no-audit --no-fund
+
+      - name: Test (vitest)
+        working-directory: frontend
+        run: npm run test
+
+      - name: Build (vite)
+        working-directory: frontend
+        run: npm run build
+
+  docker-build:
+    name: Docker build smoke
+    runs-on: ubuntu-latest
+    needs: [python-tests, frontend-tests]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Build api-gateway
+        run: docker buildx build --load -f services/api-gateway/Dockerfile -t fss-gateway .
+
+      - name: Build upload-orchestration
+        run: docker buildx build --load -f services/upload-orchestration/Dockerfile -t fss-upload .
+
+      - name: Build processing
+        run: docker buildx build --load -f services/processing/Dockerfile -t fss-processing .
+
+      - name: Build reports
+        run: docker buildx build --load -f services/reports/Dockerfile -t fss-reports .
+
+      - name: Build frontend
+        run: docker build -t fss-frontend ./frontend

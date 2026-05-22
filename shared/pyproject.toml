@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fss-shared"
+version = "0.1.0"
+description = "Contratos compartilhados (Pydantic) entre os microsservicos do FIAP Secure Systems."
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.7,<3",
+]
+
+[tool.setuptools]
+packages = ["fss_shared"]

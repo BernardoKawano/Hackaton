@@ -1,0 +1,195 @@
+# ============================================================
+# FIAP Secure Systems - docker-compose
+# Sobe toda a stack: Postgres, RabbitMQ, MinIO, 4 microsservicos e frontend.
+# ============================================================
+name: fiap-secure-systems
+
+services:
+
+  # ---------------- Infra ----------------
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: fss-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      UPLOADS_DB: ${UPLOADS_DB}
+      PROCESSING_DB: ${PROCESSING_DB}
+      REPORTS_DB: ${REPORTS_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./postgres/init-multi-db.sh:/docker-entrypoint-initdb.d/init-multi-db.sh:ro
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [fss-net]
+
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: fss-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+      - ./rabbitmq/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - ./rabbitmq/definitions.json:/etc/rabbitmq/definitions.json:ro
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [fss-net]
+
+  minio:
+    image: minio/minio:latest
+    container_name: fss-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    healthcheck:
+      test: ["CMD", "mc", "ready", "local"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks: [fss-net]
+
+  minio-bootstrap:
+    image: minio/mc:latest
+    container_name: fss-minio-bootstrap
+    depends_on:
+      minio:
+        condition: service_started
+    environment:
+      MINIO_ENDPOINT: ${MINIO_ENDPOINT}
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
+      MINIO_BUCKET: ${MINIO_BUCKET}
+    entrypoint: ["/bin/sh", "/scripts/create-bucket.sh"]
+    volumes:
+      - ./minio/create-bucket.sh:/scripts/create-bucket.sh:ro
+    networks: [fss-net]
+    restart: "no"
+
+  # ---------------- Microsservicos ----------------
+
+  upload-orchestration:
+    build:
+      context: ..
+      dockerfile: services/upload-orchestration/Dockerfile
+    container_name: fss-upload
+    env_file: ../.env
+    environment:
+      SERVICE_NAME: upload-orchestration
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${UPLOADS_DB}
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      minio:    { condition: service_started }
+    ports:
+      - "8001:8001"
+    networks: [fss-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8001/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  processing:
+    build:
+      context: ..
+      dockerfile: services/processing/Dockerfile
+    container_name: fss-processing
+    env_file: ../.env
+    environment:
+      SERVICE_NAME: processing
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${PROCESSING_DB}
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+      minio:    { condition: service_started }
+    ports:
+      - "8002:8002"
+    networks: [fss-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8002/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  reports:
+    build:
+      context: ..
+      dockerfile: services/reports/Dockerfile
+    container_name: fss-reports
+    env_file: ../.env
+    environment:
+      SERVICE_NAME: reports
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${REPORTS_DB}
+    depends_on:
+      postgres: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
+    ports:
+      - "8003:8003"
+    networks: [fss-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8003/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  api-gateway:
+    build:
+      context: ..
+      dockerfile: services/api-gateway/Dockerfile
+    container_name: fss-gateway
+    env_file: ../.env
+    environment:
+      SERVICE_NAME: api-gateway
+    depends_on:
+      upload-orchestration: { condition: service_started }
+      reports:              { condition: service_started }
+    ports:
+      - "8000:8000"
+    networks: [fss-net]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys;sys.exit(0 if urllib.request.urlopen('http://localhost:8000/health').status==200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  frontend:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+    container_name: fss-frontend
+    depends_on:
+      api-gateway: { condition: service_started }
+    ports:
+      - "5173:80"
+    networks: [fss-net]
+
+volumes:
+  postgres_data:
+  rabbitmq_data:
+  minio_data:
+
+networks:
+  fss-net:
+    driver: bridge

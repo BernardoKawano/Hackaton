@@ -1,0 +1,130 @@
+{
+  "rabbit_version": "3.13.0",
+  "users": [
+    {
+      "name": "fiap",
+      "password": "fiap_local_pwd",
+      "tags": ["administrator"]
+    }
+  ],
+  "vhosts": [
+    { "name": "/" }
+  ],
+  "permissions": [
+    {
+      "user": "fiap",
+      "vhost": "/",
+      "configure": ".*",
+      "write": ".*",
+      "read": ".*"
+    }
+  ],
+  "exchanges": [
+    {
+      "name": "analysis.events",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    },
+    {
+      "name": "analysis.dlx",
+      "vhost": "/",
+      "type": "topic",
+      "durable": true,
+      "auto_delete": false,
+      "internal": false,
+      "arguments": {}
+    }
+  ],
+  "queues": [
+    {
+      "name": "analysis.requested",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "analysis.dlx",
+        "x-dead-letter-routing-key": "analysis.requested.dlq"
+      }
+    },
+    {
+      "name": "analysis.completed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {
+        "x-dead-letter-exchange": "analysis.dlx",
+        "x-dead-letter-routing-key": "analysis.completed.dlq"
+      }
+    },
+    {
+      "name": "analysis.failed",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "analysis.requested.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    },
+    {
+      "name": "analysis.completed.dlq",
+      "vhost": "/",
+      "durable": true,
+      "auto_delete": false,
+      "arguments": {}
+    }
+  ],
+  "bindings": [
+    {
+      "source": "analysis.events",
+      "vhost": "/",
+      "destination": "analysis.requested",
+      "destination_type": "queue",
+      "routing_key": "analysis.requested",
+      "arguments": {}
+    },
+    {
+      "source": "analysis.events",
+      "vhost": "/",
+      "destination": "analysis.completed",
+      "destination_type": "queue",
+      "routing_key": "analysis.completed",
+      "arguments": {}
+    },
+    {
+      "source": "analysis.events",
+      "vhost": "/",
+      "destination": "analysis.failed",
+      "destination_type": "queue",
+      "routing_key": "analysis.failed",
+      "arguments": {}
+    },
+    {
+      "source": "analysis.dlx",
+      "vhost": "/",
+      "destination": "analysis.requested.dlq",
+      "destination_type": "queue",
+      "routing_key": "analysis.requested.dlq",
+      "arguments": {}
+    },
+    {
+      "source": "analysis.dlx",
+      "vhost": "/",
+      "destination": "analysis.completed.dlq",
+      "destination_type": "queue",
+      "routing_key": "analysis.completed.dlq",
+      "arguments": {}
+    }
+  ],
+  "policies": [],
+  "parameters": [],
+  "global_parameters": []
+}

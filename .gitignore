@@ -1,0 +1,67 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.installed.cfg
+*.egg
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+.tox/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+.turbo/
+*.tsbuildinfo
+
+# Env / Secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# IDEs
+.claude/
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/
+
+# Docker volumes (locais)
+infra/data/
+
+# Uploads locais (caso testes salvem fora do MinIO)
+uploads/
+
+# Poetry / pip lockfiles temporarios
+.pip-cache/
+
+# Local agent/instruction artifacts
+CLAUDE.md
+AGENTS.md
+REVIEW.md
+EXAMPLES.md
+memory/
+
+# Local source/brief artifacts
+*.pdf
+*pdf_text*.txt
